@@ -1,0 +1,114 @@
+import streamlit as st
+from shared.index_line import render_index_line
+
+from ..charts import prepare_index_data
+
+
+def render_history(
+    filtered_df,
+    percentage_values,
+    coicop_labels,
+    selected_coicop,
+    country_dropdown_labels,
+    selected_country,
+    *,
+    key_suffix="",
+    series_label=None,
+):
+    first_available_year = int(filtered_df["year"].min())
+    last_available_year = int(filtered_df["year"].max())
+    percent_title = "📊 Как се прилага процентът"
+    index_title = "📉 Как се е движил индексът"
+    if series_label:
+        percent_title = f"{percent_title} — {series_label}"
+        index_title = f"{index_title} — {series_label}"
+
+    if not percentage_values.empty:
+        with st.container(key=f"wide_percent_source_card{key_suffix}"):
+            with st.expander(
+                percent_title,
+                expanded=False,
+            ):
+                st.caption(
+                    "Този процент е един и същ за всяка от "
+                    "следващите 30 години. Всяка година се "
+                    "умножава върху разхода от предходната "
+                    "година."
+                )
+                observation_count = len(percentage_values)
+                st.caption(
+                    "Сценариите ползват Хармонизирания "
+                    "индекс на потребителските цени "
+                    "(ХИПЦ). "
+                    "Осемте цветни реда по-горе са "
+                    "годишните проценти, които сценариите "
+                    "ползват за проекцията. "
+                    "Те са сметнати от "
+                    "годишните изменения на "
+                    f"**{coicop_labels[selected_coicop]}** "
+                    "за "
+                    f"**{country_dropdown_labels[selected_country]}**. "
+                    "Налични са "
+                    f"**{observation_count} годишни "
+                    "наблюдения** — от "
+                    f"**{first_available_year} г.** до "
+                    f"**{last_available_year} г.** "
+                    "Медианата разделя наблюденията на "
+                    "две равни части, а средното е "
+                    "аритметичната им средна стойност. "
+                    "П10, П25, П75 и П90 показват "
+                    "съответните персентили на "
+                    "историческото разпределение. "
+                    "Описаните сценарии са "
+                    "ориентировъчни исторически нива, "
+                    "а не прогнози. "
+                    "Движението на индекса е в "
+                    "следващата карта."
+                )
+
+    with st.container(key=f"wide_index_chart_card{key_suffix}"):
+        index_chart = st.expander(
+            index_title,
+            on_change="rerun",
+            key=f"index_chart_open{key_suffix}",
+        )
+        if index_chart.open:
+            chart_data, yearly_values = prepare_index_data(filtered_df)
+            with index_chart:
+                st.header(coicop_labels[selected_coicop])
+                render_index_line(chart_data)
+                past_values = st.expander(
+                    "📋 Точните минали стойности",
+                    on_change="rerun",
+                    key=f"index_past_values_open{key_suffix}",
+                )
+                if past_values.open:
+                    with past_values:
+                        st.dataframe(
+                            yearly_values,
+                            hide_index=True,
+                            width="stretch",
+                            column_config={
+                                "Изменение на цените (%)": (
+                                    st.column_config.NumberColumn(
+                                        format="%.2f"
+                                    )
+                                ),
+                                "Индекс на цените": (
+                                    st.column_config.NumberColumn(
+                                        format="%.2f"
+                                    )
+                                ),
+                            },
+                        )
+                        st.caption(
+                            "Таблицата съдържа всички налични "
+                            "години за периода "
+                            f"**{first_available_year}–"
+                            f"{last_available_year} г.** и показва "
+                            "процентното изменение и стойността на "
+                            "индекса за всяка година. Възможно е "
+                            "периодът да не съдържа наблюдение за "
+                            "всяка календарна година."
+                        )
+
