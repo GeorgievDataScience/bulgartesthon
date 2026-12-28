@@ -3,6 +3,8 @@
 from html import escape
 import math
 
+import streamlit as st
+
 from shared.svg_kit import (
     WIDTH,
     clip_label,
@@ -16,7 +18,15 @@ from shared.svg_kit import (
     heat_missing_color,
     ink_on,
     percent_text,
+    svg_html,
     svg_open,
+    wrap_label,
+)
+
+
+_HEAT_TEXT_STYLE = (
+    ".heat-tile{fill:#FFFFFF;stroke:#E5E7EB;stroke-width:1}"
+    ".heat-text{fill:#000000}"
 )
 
 
@@ -28,15 +38,15 @@ def _heat_stroke(fill, theme):
     return ""
 
 
-def _heatmap_legend(parts, top, theme, intervals=None, colors=None, count=8):
+def _heatmap_legend(parts, top, theme, intervals=None, colors=None, count=8, width=WIDTH):
     parts.append(
-        f'<text class="ink" x="8" y="{top + 14}" font-size="12" font-weight="700">Легенда</text>'
+        f'<text class="heat-text" x="8" y="{top + 14}" font-size="12" font-weight="700">Легенда</text>'
     )
     items = [("няма данни", heat_missing_color(theme))]
     items.extend(heat_legend_pairs(intervals, colors, count))
     items.append(("извън интервалите", HEAT_OUTSIDE))
     columns = 4
-    col_w = WIDTH / columns
+    col_w = width / columns
     for index, (label, fill) in enumerate(items):
         col = index % columns
         row = index // columns
@@ -47,11 +57,106 @@ def _heatmap_legend(parts, top, theme, intervals=None, colors=None, count=8):
             f'<rect x="{x:.1f}" y="{y:.1f}" width="14" height="14" fill="{fill}" rx="2"{stroke}/>'
         )
         parts.append(
-            f'<text class="ink" x="{x + 20:.1f}" y="{y + 12:.1f}" font-size="11">'
+            f'<text class="heat-text" x="{x + 20:.1f}" y="{y + 12:.1f}" font-size="11">'
             f"{escape(label)}</text>"
         )
     rows = (len(items) + columns - 1) // columns
     return top + 28 + rows * 22 + 8
+
+
+def _heatmap_layout(row_labels, col_labels, left, label_limit, font_size=9.0):
+    wrapped_labels = [wrap_label(label, label_limit) for label in row_labels]
+    max_lines = max(len(lines) for lines in wrapped_labels)
+    gap = 0.6
+    chart_w = WIDTH
+    plot_w = chart_w - left - 12
+    pitch = plot_w / len(col_labels)
+    cell_size = max(pitch - gap, 1.0)
+    cell_pad = 1
+    line_h = font_size + 1.5
+    text_h = font_size + 7.0 if max_lines <= 1 else 4 + max_lines * line_h
+    row_h = max(cell_size + cell_pad * 2, text_h)
+    top = 36
+    map_bottom = top + len(row_labels) * row_h + 16
+    return {
+        "line_h": line_h,
+        "font_size": font_size,
+        "wrapped_labels": wrapped_labels,
+        "row_h": row_h,
+        "cell_pad": cell_pad,
+        "cell_size": cell_size,
+        "pitch": pitch,
+        "top": top,
+        "map_bottom": map_bottom,
+        "grid_w": plot_w + 12,
+        "chart_w": chart_w,
+    }
+
+
+def _heatmap_label_parts(layout, left_offset=8):
+    parts = []
+    y = layout["top"]
+    row_h = layout["row_h"]
+    line_h = layout["line_h"]
+    font_size = layout["font_size"]
+    for lines in layout["wrapped_labels"]:
+        if len(lines) == 1:
+            parts.append(
+                f'<text class="heat-text" x="{left_offset}" y="{y + row_h / 2 + font_size / 3:.1f}" '
+                f'font-size="{font_size:.1f}">{escape(lines[0])}</text>'
+            )
+        else:
+            block = len(lines) * line_h
+            first_y = y + (row_h - block) / 2 + font_size
+            for line_index, line in enumerate(lines):
+                parts.append(
+                    f'<text class="heat-text" x="{left_offset}" y="{first_y + line_index * line_h:.1f}" '
+                    f'font-size="{font_size:.1f}">{escape(line)}</text>'
+                )
+        y += row_h
+    return parts
+
+
+def _heatmap_grid_parts(
+    layout,
+    col_labels,
+    matrix,
+    *,
+    theme,
+    intervals,
+    colors,
+    count,
+    origin_x,
+):
+    parts = []
+    cell_size = layout["cell_size"]
+    pitch = layout["pitch"]
+    step = 1 if len(col_labels) <= 12 else 5
+    for index, year in enumerate(col_labels):
+        if index % step == 0 or index == len(col_labels) - 1:
+            x = origin_x + index * pitch + cell_size / 2
+            parts.append(
+                f'<text class="heat-text" x="{x:.1f}" y="22" text-anchor="middle" '
+                f'font-size="{max(11.0, layout["font_size"]):.1f}">{int(year)}</text>'
+            )
+    y = layout["top"]
+    for row_index, _lines in enumerate(layout["wrapped_labels"]):
+        for col_index, value in enumerate(matrix[row_index]):
+            x = origin_x + col_index * pitch
+            cell_y = y + (layout["row_h"] - cell_size) / 2
+            if value is None or not math.isfinite(float(value)):
+                fill = heat_missing_color(theme)
+            else:
+                fill = heat_interval_color(value, intervals, colors, count)
+                if fill is None:
+                    fill = HEAT_OUTSIDE
+            stroke = _heat_stroke(fill, theme)
+            parts.append(
+                f'<rect x="{x:.1f}" y="{cell_y:.1f}" width="{cell_size:.1f}" '
+                f'height="{cell_size:.1f}" fill="{fill}" rx="2"{stroke}/>'
+            )
+        y += layout["row_h"]
+    return parts
 
 
 def heatmap_svg(
@@ -63,44 +168,154 @@ def heatmap_svg(
     intervals=None,
     colors=None,
     count=8,
+    left=168,
+    label_limit=22,
+    font_size=9.0,
+    alt=None,
 ) -> str:
     if not row_labels or not col_labels:
         raise ValueError("heatmap needs rows and columns")
-    row_h = 22
-    top = 36
-    left = 168
-    map_bottom = top + len(row_labels) * row_h + 16
-    plot_w = WIDTH - left - 12
-    cell_w = plot_w / len(col_labels)
-    alt = f"Топлинна карта с {len(row_labels)} държави и {len(col_labels)} години"
-    parts = []
-    step = 1 if len(col_labels) <= 12 else 5
-    for index, year in enumerate(col_labels):
-        if index % step == 0 or index == len(col_labels) - 1:
-            x = left + index * cell_w + cell_w / 2
-            parts.append(
-                f'<text class="muted" x="{x:.1f}" y="22" text-anchor="middle" font-size="11">{int(year)}</text>'
-            )
-    for row_index, label in enumerate(row_labels):
-        y = top + row_index * row_h
-        parts.append(
-            f'<text class="ink" x="8" y="{y + 15}" font-size="12">{escape(clip_label(label, 22))}</text>'
+    layout = _heatmap_layout(row_labels, col_labels, left, label_limit, font_size)
+    if alt is None:
+        alt = f"Топлинна карта с {len(row_labels)} държави и {len(col_labels)} години"
+    parts = _heatmap_label_parts(layout)
+    parts.extend(
+        _heatmap_grid_parts(
+            layout,
+            col_labels,
+            matrix,
+            theme=theme,
+            intervals=intervals,
+            colors=colors,
+            count=count,
+            origin_x=left,
         )
-        for col_index, value in enumerate(matrix[row_index]):
-            x = left + col_index * cell_w
-            if value is None or not math.isfinite(float(value)):
-                fill = heat_missing_color(theme)
-            else:
-                fill = heat_interval_color(value, intervals, colors, count)
-                if fill is None:
-                    fill = HEAT_OUTSIDE
-            stroke = _heat_stroke(fill, theme)
-            parts.append(
-                f'<rect x="{x:.1f}" y="{y + 2:.1f}" width="{max(cell_w - 1.2, 1):.1f}" '
-                f'height="{row_h - 4}" fill="{fill}" rx="2"{stroke}/>'
+    )
+    height = _heatmap_legend(
+        parts,
+        layout["map_bottom"],
+        theme,
+        intervals,
+        colors,
+        count,
+        width=layout["chart_w"],
+    )
+    tile = (
+        f'<rect class="heat-tile" x="0.5" y="0.5" width="{layout["chart_w"] - 1:.1f}" '
+        f'height="{height - 1:.1f}" rx="8"/>'
+    )
+    return (
+        svg_open(height, theme, alt, width=layout["chart_w"], extra_style=_HEAT_TEXT_STYLE)
+        + tile
+        + "".join(parts)
+        + "</svg>"
+    )
+
+
+def heatmap_html(
+    row_labels,
+    col_labels,
+    matrix,
+    *,
+    theme=None,
+    intervals=None,
+    colors=None,
+    count=8,
+    left=168,
+    label_limit=22,
+    font_size=9.0,
+    alt=None,
+) -> str:
+    from base64 import b64encode
+
+    if alt is None:
+        alt = f"Топлинна карта с {len(row_labels)} държави и {len(col_labels)} години"
+    layout = _heatmap_layout(row_labels, col_labels, left, label_limit, font_size)
+    labels_svg = (
+        svg_open(layout["map_bottom"], theme, alt, width=left)
+        + "".join(_heatmap_label_parts(layout))
+        + "</svg>"
+    )
+    grid_svg = (
+        svg_open(layout["map_bottom"], theme, alt, width=layout["grid_w"])
+        + "".join(
+            _heatmap_grid_parts(
+                layout,
+                col_labels,
+                matrix,
+                theme=theme,
+                intervals=intervals,
+                colors=colors,
+                count=count,
+                origin_x=0,
             )
-    height = _heatmap_legend(parts, map_bottom, theme, intervals, colors, count)
-    return svg_open(height, theme, alt) + "".join(parts) + "</svg>"
+        )
+        + "</svg>"
+    )
+    legend_parts = []
+    legend_h = _heatmap_legend(
+        legend_parts,
+        0,
+        theme,
+        intervals,
+        colors,
+        count,
+        width=WIDTH,
+    )
+    legend_svg = svg_open(legend_h, theme, "Легенда", width=WIDTH) + "".join(legend_parts) + "</svg>"
+
+    def _img(svg, name, width, extra=""):
+        encoded = b64encode(svg.encode("utf-8")).decode("ascii")
+        return (
+            f'<img alt="{escape(name, quote=True)}" src="data:image/svg+xml;base64,{encoded}" '
+            f'style="width:{width}px;max-width:none;height:auto;display:block{extra}" />'
+        )
+
+    return (
+        '<div style="width:100%;margin:0.35rem 0 0.2rem">'
+        '<div style="display:flex;align-items:flex-start;width:100%">'
+        f'<div style="flex:0 0 {left}px;width:{left}px">{_img(labels_svg, alt, left)}</div>'
+        f'<div style="flex:1 1 auto;overflow-x:auto">{_img(grid_svg, alt, layout["grid_w"])}</div>'
+        "</div>"
+        f'{_img(legend_svg, "Легенда", WIDTH, ";max-width:100%;width:100%")}'
+        "</div>"
+    )
+
+
+def render_heatmap(
+    row_labels,
+    col_labels,
+    matrix,
+    *,
+    theme=None,
+    intervals=None,
+    colors=None,
+    count=8,
+    left=168,
+    label_limit=22,
+    font_size=9.0,
+    alt=None,
+) -> None:
+    if alt is None:
+        alt = f"Топлинна карта с {len(row_labels)} държави и {len(col_labels)} години"
+    st.html(
+        svg_html(
+            heatmap_svg(
+                row_labels,
+                col_labels,
+                matrix,
+                theme=theme,
+                intervals=intervals,
+                colors=colors,
+                count=count,
+                left=left,
+                label_limit=label_limit,
+                font_size=font_size,
+                alt=alt,
+            ),
+            alt,
+        )
+    )
 
 
 def _worst_ratio(row, length):

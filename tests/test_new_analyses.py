@@ -10,6 +10,7 @@ from shared.svg_kit import (
     default_heat_intervals,
     heat_interval_color,
     heat_missing_color,
+    wrap_label,
 )
 
 _TITLES = {
@@ -20,7 +21,7 @@ _TITLES = {
 
 def test_kept_analyses_are_registered_after_005():
     found = {item.id: item for item in discover_analyses()}
-    assert list(found) == ["001", "002", "003", "004", "005", "010", "013", "014"]
+    assert list(found) == ["001", "002", "003", "004", "005", "010", "013", "014", "015"]
     for analysis_id, title in _TITLES.items():
         assert found[analysis_id].title == title
         assert found[analysis_id].visible is True
@@ -39,6 +40,32 @@ def test_heatmap_and_treemap_are_svg():
     assert heat.startswith("<svg")
     assert "България" in heat
     assert "Легенда" in heat
+    wrapped = heatmap_svg(
+        ["🇬🇧 Обединеното кралство"],
+        [2024],
+        [[1.0]],
+        theme="light",
+    )
+    assert wrap_label("🇬🇧 Обединеното кралство", 22) == ["🇬🇧 Обединеното", "кралство"]
+    assert "Обединеното" in wrapped
+    assert "кралство" in wrapped
+    assert "…" not in wrapped
+    assert 'class="heat-text"' in wrapped
+    assert 'class="heat-tile"' in wrapped
+    assert ".heat-tile{fill:#FFFFFF" in wrapped
+    assert ".heat-text{fill:#000000}" in wrapped
+    country = heatmap_svg(
+        ["🇬🇧 Обединеното кралство", "🇧🇬 България"],
+        [2024, 2025],
+        [[1.0, 2.0], [0.5, 1.5]],
+        theme="light",
+        left=196,
+        label_limit=28,
+        font_size=12.0,
+    )
+    assert "Обединеното кралство" in country
+    assert 'font-size="12.0"' in country
+    assert "…" not in country
     assert "няма данни" in heat
     assert heat_interval_color(-10) == "#0D9488"
     assert heat_interval_color(-5) == "#1D4ED8"

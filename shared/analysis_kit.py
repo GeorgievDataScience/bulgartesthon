@@ -28,8 +28,8 @@ def load_shown(analysis_id):
     return None
 
 
-def show_chart(svg, alt) -> None:
-    render_svg(svg, alt)
+def show_chart(svg, alt, *, scroll=False) -> None:
+    render_svg(svg, alt, scroll=scroll)
 
 
 def chart_theme():

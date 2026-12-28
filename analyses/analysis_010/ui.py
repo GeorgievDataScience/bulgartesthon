@@ -10,10 +10,9 @@ from shared.analysis_kit import (
     chart_theme,
     load_shown,
     save_show,
-    show_chart,
     years_for_category,
 )
-from shared.svg_charts import heatmap_svg
+from shared.svg_charts import render_heatmap
 from shared.svg_kit import (
     HEAT_COUNTS,
     default_heat_colors,
@@ -100,17 +99,18 @@ def render_results():
         for row in matrix
         for value in row
     )
-    show_chart(
-        heatmap_svg(
-            labels,
-            years,
-            matrix,
-            theme=chart_theme(),
-            intervals=intervals,
-            colors=colors,
-            count=count,
-        ),
-        "Топлинна карта на процентите по държави и години",
+    render_heatmap(
+        labels,
+        years,
+        matrix,
+        theme=chart_theme(),
+        intervals=intervals,
+        colors=colors,
+        count=count,
+        left=196,
+        label_limit=28,
+        font_size=12.0,
+        alt="Топлинна карта на процентите по държави и години",
     )
     render_scale_controls(count, colors, intervals, outside)
 

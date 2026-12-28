@@ -4,6 +4,7 @@ from base64 import b64encode
 from functools import lru_cache
 from html import escape
 from pathlib import Path
+import re
 
 WIDTH = 720
 LIGHT_TEXT = "#31333F"
@@ -115,8 +116,18 @@ def svg_open(height, theme, alt, *, width=WIDTH, extra_style="") -> str:
     )
 
 
-def svg_html(svg: str, alt: str) -> str:
+def svg_html(svg: str, alt: str, *, scroll=False) -> str:
     encoded = b64encode(svg.encode("utf-8")).decode("ascii")
+    if scroll:
+        match = re.search(r'\bwidth="([\d.]+)"', svg)
+        pixel = match.group(1) if match else str(WIDTH)
+        return (
+            '<div style="width:100%;overflow-x:auto;margin:0.35rem 0 0.2rem">'
+            f'<img alt="{escape(alt, quote=True)}" '
+            f'src="data:image/svg+xml;base64,{encoded}" '
+            f'style="width:{pixel}px;max-width:none;height:auto;display:block" />'
+            "</div>"
+        )
     return (
         '<div style="width:100%;margin:0.35rem 0 0.2rem">'
         f'<img alt="{escape(alt, quote=True)}" '
@@ -126,10 +137,10 @@ def svg_html(svg: str, alt: str) -> str:
     )
 
 
-def render_svg(svg: str, alt: str) -> None:
+def render_svg(svg: str, alt: str, *, scroll=False) -> None:
     import streamlit as st
 
-    st.html(svg_html(svg, alt))
+    st.html(svg_html(svg, alt, scroll=scroll))
 
 
 def clip_label(text, limit=28) -> str:
@@ -137,6 +148,33 @@ def clip_label(text, limit=28) -> str:
     if len(value) <= limit:
         return value
     return value[: limit - 1] + "…"
+
+
+def wrap_label(text, limit=28) -> list[str]:
+    value = " ".join(str(text).split())
+    if not value:
+        return [""]
+    if limit < 2 or len(value) <= limit:
+        return [value]
+    lines = []
+    current = ""
+    for word in value.split(" "):
+        while len(word) > limit:
+            if current:
+                lines.append(current)
+                current = ""
+            lines.append(word[:limit])
+            word = word[limit:]
+        candidate = word if not current else f"{current} {word}"
+        if len(candidate) <= limit:
+            current = candidate
+        else:
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return lines or [""]
 
 
 def ink_on(fill: str) -> str:
