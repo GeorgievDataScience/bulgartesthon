@@ -48,7 +48,9 @@ def apply_theme():
         }
 
         .st-key-projection_section_view_003 label,
-        .st-key-projection_section_view_003 label * {
+        .st-key-projection_section_view_003 label *,
+        .st-key-projection_section_view_004 label,
+        .st-key-projection_section_view_004 label * {
             font-weight: 700 !important;
         }
         </style>

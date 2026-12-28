@@ -1,0 +1,5 @@
+id = "010"
+title = "Топлинна карта"
+order = 10
+status = "active"
+visible = true
