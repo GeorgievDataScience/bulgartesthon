@@ -183,16 +183,16 @@ def render_scale_controls(count, colors, intervals, outside):
     )
     defaults = default_heat_intervals(count)
     for index, ((low, high), color) in enumerate(zip(defaults, colors)):
-        picker, low_column, high_column = st.columns(
-            [0.55, 2, 2],
-            vertical_alignment="center",
+        _color_input(
+            "цвят",
+            f"heat_color_010_{count}_{index}",
+            default_heat_colors(count)[index],
         )
-        with picker:
-            _color_input(
-                "цвят",
-                f"heat_color_010_{count}_{index}",
-                default_heat_colors(count)[index],
-            )
+        low_column, high_column = st.columns(
+            2,
+            vertical_alignment="center",
+            wrap=False,
+        )
         with low_column:
             if low is None:
                 st.caption("без долна граница")
