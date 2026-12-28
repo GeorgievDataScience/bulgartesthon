@@ -211,6 +211,7 @@ def render_scale_controls(count, colors, intervals, outside):
                     f"heat_high_010_{count}_{index}",
                     high,
                 )
+        st.divider()
     if outside:
         st.caption("Има стойности извън зададените интервали. Те са черни с бял кант.")
     if not using_default_intervals(intervals, count):
