@@ -38,12 +38,30 @@ def _heat_stroke(fill, theme):
     return ""
 
 
-def _heatmap_legend(parts, top, theme, intervals=None, colors=None, count=8, width=WIDTH):
+def _heatmap_legend(
+    parts,
+    top,
+    theme,
+    intervals=None,
+    colors=None,
+    count=8,
+    width=WIDTH,
+    zero_label="0%",
+    legend_labels=None,
+):
     parts.append(
         f'<text class="heat-text" x="8" y="{top + 14}" font-size="12" font-weight="700">Легенда</text>'
     )
     items = [("няма данни", heat_missing_color(theme))]
-    items.extend(heat_legend_pairs(intervals, colors, count))
+    items.extend(
+        heat_legend_pairs(
+            intervals,
+            colors,
+            count,
+            zero_label=zero_label,
+            legend_labels=legend_labels,
+        )
+    )
     items.append(("извън интервалите", HEAT_OUTSIDE))
     columns = 4
     col_w = width / columns
@@ -172,6 +190,8 @@ def heatmap_svg(
     label_limit=22,
     font_size=9.0,
     alt=None,
+    zero_label="0%",
+    legend_labels=None,
 ) -> str:
     if not row_labels or not col_labels:
         raise ValueError("heatmap needs rows and columns")
@@ -199,6 +219,8 @@ def heatmap_svg(
         colors,
         count,
         width=layout["chart_w"],
+        zero_label=zero_label,
+        legend_labels=legend_labels,
     )
     tile = (
         f'<rect class="heat-tile" x="0.5" y="0.5" width="{layout["chart_w"] - 1:.1f}" '
@@ -225,6 +247,8 @@ def heatmap_html(
     label_limit=22,
     font_size=9.0,
     alt=None,
+    zero_label="0%",
+    legend_labels=None,
 ) -> str:
     from base64 import b64encode
 
@@ -261,6 +285,8 @@ def heatmap_html(
         colors,
         count,
         width=WIDTH,
+        zero_label=zero_label,
+        legend_labels=legend_labels,
     )
     legend_svg = svg_open(legend_h, theme, "Легенда", width=WIDTH) + "".join(legend_parts) + "</svg>"
 
@@ -295,6 +321,8 @@ def render_heatmap(
     label_limit=22,
     font_size=9.0,
     alt=None,
+    zero_label="0%",
+    legend_labels=None,
 ) -> None:
     if alt is None:
         alt = f"Топлинна карта с {len(row_labels)} държави и {len(col_labels)} години"
@@ -312,6 +340,8 @@ def render_heatmap(
                 label_limit=label_limit,
                 font_size=font_size,
                 alt=alt,
+                zero_label=zero_label,
+                legend_labels=legend_labels,
             ),
             alt,
         )

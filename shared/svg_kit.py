@@ -309,18 +309,27 @@ def interval_label(low, high) -> str:
     return f"{interval_bound_text(low)} до {interval_bound_text(high)}"
 
 
-def heat_legend_pairs(intervals=None, colors=None, count=8):
+def heat_legend_pairs(
+    intervals=None,
+    colors=None,
+    count=8,
+    zero_label="0%",
+    legend_labels=None,
+):
     count = normalize_heat_count(count)
     chosen_intervals = default_heat_intervals(count) if intervals is None else tuple(intervals)
     chosen_colors = default_heat_colors(count) if colors is None else tuple(colors)
-    labels = (
-        DEFAULT_HEAT_LABELS[count]
-        if chosen_intervals == default_heat_intervals(count)
-        else tuple(interval_label(low, high) for low, high in chosen_intervals)
-    )
+    if legend_labels is not None:
+        labels = tuple(legend_labels)
+    else:
+        labels = (
+            DEFAULT_HEAT_LABELS[count]
+            if chosen_intervals == default_heat_intervals(count)
+            else tuple(interval_label(low, high) for low, high in chosen_intervals)
+        )
     half = count // 2
     pairs = list(zip(labels[:half], chosen_colors[:half]))
-    pairs.append(("0%", HEAT_ZERO))
+    pairs.append((zero_label, HEAT_ZERO))
     pairs.extend(zip(labels[half:], chosen_colors[half:]))
     return tuple(pairs)
 

@@ -21,7 +21,7 @@ _TITLES = {
 
 def test_kept_analyses_are_registered_after_005():
     found = {item.id: item for item in discover_analyses()}
-    assert list(found) == ["001", "002", "003", "004", "005", "010", "013", "014", "015"]
+    assert list(found) == ["001", "002", "003", "004", "005", "010", "013", "014", "015", "016"]
     for analysis_id, title in _TITLES.items():
         assert found[analysis_id].title == title
         assert found[analysis_id].visible is True
