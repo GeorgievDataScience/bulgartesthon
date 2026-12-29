@@ -62,8 +62,15 @@ def years_for_country(df, country):
     return sorted(int(year) for year in years)
 
 
+def heatmap_years(df):
+    years = pd.to_numeric(df["year"], errors="coerce").dropna()
+    if years.empty:
+        return []
+    return list(range(int(years.min()), int(years.max()) + 1))
+
+
 def heatmap_table(df, country):
-    years = years_for_country(df, country)
+    years = heatmap_years(df)
     rows = df[(df["country"] == country) & (df["coicop18"].isin(DIVISIONS))]
     lookup = {
         (str(row.coicop18), int(row.year)): row.percentage_change_inx
@@ -94,6 +101,15 @@ def heatmap_table(df, country):
     return labels, years, matrix
 
 
+def _sync_country_from_slider():
+    country = st.session_state.get("country_slider_015")
+    if country is None:
+        return
+    st.session_state["country_015"] = country
+    if load_shown("015") is not None:
+        save_show("015", {"country": country})
+
+
 def render_controls():
     st.caption(
         "🌍 Изберете държава. След 🔎 „Покажи“ топлинната карта "
@@ -112,6 +128,7 @@ def render_controls():
         show_results = st.button("🔎 Покажи", type="primary", key="show_results_015")
     if show_results:
         save_show("015", {"country": selected_country})
+        st.session_state["country_slider_015"] = selected_country
     return bool(show_results)
 
 
@@ -120,11 +137,12 @@ def render_results():
     if shown is None:
         return
     context = load_context()
-    labels, years, matrix = heatmap_table(context.df, shown["country"])
+    country = shown["country"]
+    labels, years, matrix = heatmap_table(context.df, country)
     if not years:
         st.info("Няма години за тази държава.")
         return
-    country_label = context.country_dropdown_labels[shown["country"]]
+    country_label = context.country_dropdown_labels[country]
     st.caption(
         f"Годишно процентно изменение на 13-те дивизии в {country_label} "
         f"от {years[0]} г. до {years[-1]} г. "
@@ -150,6 +168,15 @@ def render_results():
         label_limit=_LABEL_LIMIT,
         font_size=_LABEL_FONT,
         alt="Топлинна карта на дивизиите по години",
+    )
+    if "country_slider_015" not in st.session_state:
+        st.session_state["country_slider_015"] = country
+    st.select_slider(
+        "Държава",
+        options=context.countries,
+        format_func=context.country_dropdown_labels.__getitem__,
+        key="country_slider_015",
+        on_change=_sync_country_from_slider,
     )
     render_scale_controls(count, colors, intervals, outside)
 

@@ -2,7 +2,7 @@
 
 import pandas as pd
 
-from analyses.analysis_015.ui import DIVISIONS, heatmap_table, years_for_country
+from analyses.analysis_015.ui import DIVISIONS, heatmap_table, heatmap_years, years_for_country
 from core.registry import discover_analyses, load_analysis
 from shared.svg_charts import heatmap_svg
 
@@ -50,6 +50,7 @@ def _frame():
 def test_heatmap_keeps_thirteen_divisions_for_one_country():
     labels, years, matrix = heatmap_table(_frame(), "Bulgaria")
     assert years == [2023, 2024]
+    assert heatmap_years(_frame()) == [2023, 2024]
     assert len(labels) == 13
     assert labels[0].startswith("🥘 CP01")
     assert "Храни" in labels[0]
@@ -58,8 +59,30 @@ def test_heatmap_keeps_thirteen_divisions_for_one_country():
     assert matrix[1] == [None, None]
     assert matrix[12] == [None, -1.2]
     assert years_for_country(_frame(), "Austria") == [2024]
+    austria_labels, austria_years, austria_matrix = heatmap_table(_frame(), "Austria")
+    assert austria_years == [2023, 2024]
+    assert austria_matrix[0] == [None, 1.1]
+    assert austria_matrix != matrix
+    assert austria_labels == labels
     assert DIVISIONS[0] == "CP01"
     assert DIVISIONS[-1] == "CP13"
+
+
+def test_heatmap_keeps_white_cells_before_a_country_starts():
+    labels, years, matrix = heatmap_table(_frame(), "Austria")
+    assert years[0] == 2023
+    assert matrix[0][0] is None
+    svg = heatmap_svg(
+        labels,
+        years,
+        matrix,
+        theme="light",
+        left=280,
+        label_limit=80,
+        font_size=7.0,
+    )
+    assert "2023" in svg
+    assert "#F8FAFC" in svg
 
 
 def test_division_heatmap_svg_uses_the_wider_labels():
